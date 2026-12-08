@@ -1,6 +1,6 @@
 ## SVG Repo macro artwork
 
-The bundled `assets/Vendit.svg` artwork is a recolored SVG Repo's Handshake SVG Vector #176241. Lt Atlas adapted the source artwork to match Vendit's Cyberpunk RED Foundry presentation.
+The bundled `assets/Vendit.svg` artwork is a recolored derivative of SVG Repo's Vending Machine SVG Vector #176241. Lt Atlas adapted the source artwork to match Vendit's Cyberpunk RED Foundry presentation.
 
 - Source asset: https://www.svgrepo.com/svg/176241/vending-machine
 - Source catalogue: SVG Repo
