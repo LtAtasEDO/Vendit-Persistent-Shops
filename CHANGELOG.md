@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.1 — 2026-12-08
+
+- Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
+- Replaced removed global `randomID()` calls with `foundry.utils.randomID()`.
+- Updated `getSceneControlButtons` to support Foundry v13's object-based scene controls (`tokens` / `onChange`) alongside v12's array format.
+- Migrated Manager, Editor, Options, Dynamic Config, Dynamic Network, Player Shop, Item Preview, and delete confirmation dialogs to `DialogV2` (with v12 fallback) to eliminate Foundry v13 deprecation warnings.
+- Prevented `DialogV2` form-submission closes by ensuring in-body buttons use `type="button"` (including dynamically re-rendered buttons).
+- Fixed Foundry v13 checkbox styling in Vendit dialogs so checkboxes render cleanly without offset checkmark overlays.
+- Added **Compendium Pack** as an eligible source for **CitiNet Flash Pricing** alongside RollTables and Curated Lists.
+- Added drag-and-drop support for RollTables and Item Compendium Packs on source fields in **Dynamic Vendit**, **Options**, and **Edit Vendit**.
+- Updated `TableResult` resolution for Foundry v13's `documentUuid` and `description` fields, and improved `pack::name` RollTable matching.
+- Hardened CPR 0.93.0 purchase delivery and rollback by stripping stale `cprInstallTree` flags, passing `{ createInstalled: false, CPRsplitStack: true }`, and rolling back only newly created embedded Item IDs.
+- Updated optional Monk's Active Tile Triggers compatibility (verified `13.06`) and corrected third-party artwork notices.
+
 ## 1.3.0
 
 - Added clickable product names/images with read-only item descriptions, available details, market value and current Vendit price, including sold-out stock.
