@@ -1,11 +1,11 @@
-# Vendit Persistent Shops for use with Cyberpunk RED — Foundry VTT v12
+# Vendit Persistent Shops for use with Cyberpunk RED — Foundry VTT v12-13
 Persistent, scene-aware vending machines for Cyberpunk RED with 2077/2045 era skins, generated Monk's Tile Binder, active-scene CitiNet location pings, configurable player proximity, dynamic stock, Simple Calendar background traffic, curated pricing and safer Tile template lifecycle handling.
 
 Module creation assisted by AI from macro v3.0.3, legacy macro can be found in Cyberpunk Red Foundry VTT Discord content sharing.
 
 The bundled Binder icon is now a CC0-based SVG asset recolored for Vendit using `#E64539` on `#1B1F21`, replacing the earlier WebP-based icon.
 
-Version **1.3.0** keeps the existing `vendit.db` world setting while polishing the module into a dedicated Vendit retail interface for both 2077 and 2045.
+Version **1.3.1** adds Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12 support.`
 
 ## Installation
 
@@ -25,12 +25,12 @@ Inspection does not purchase an item or open its editable sheet. With an active 
 
 ## Compatibility
 
-Foundry VTT **12** (verified **12.343**); Cyberpunk RED **0.92.1+** (verified **0.92.4**).
+Foundry VTT **12-13** (verified **12.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
 
 | Recommended module | Minimum | Verified | Maximum |
 | --- | --- | --- | --- |
 | Simple Calendar | 2.4.17 | 2.4.18 | 2.4.18 |
-| Monk's Active Tile Triggers | 12.01 | 12.02 | 12.02 |
+| Monk's Active Tile Triggers | 12.01 | 13.06 | 13.06 |
 
 These integrations remain optional. Clickable item inspection has been live-validated by the GM/player.
 
@@ -122,7 +122,22 @@ game.vendit.ensureBinderMacro({ repair: true, notify: true });
 
 Legacy `game.venditrun(...)` remains available.
 
-## Legal / Homebrew Content Policy
+## Credts and Assets Notice
+
+This project is unofficial fan tooling and is not affiliated with R. Talsorian Games, Foundry Gaming LLC, or CD PROJEKT RED.
+
+### SVG Repo macro artwork
+
+As of v1.2.6 the bundled `assets/Vendit.svg` artwork is a recolored derivative of SVG Repo's Vending Machine SVG Vector #176241. Lt Atlas adapted the source artwork to match Vendit's Cyberpunk RED Foundry presentation.
+
+- Source asset: https://www.svgrepo.com/svg/176241/vending-machine
+- Source catalogue: SVG Repo
+- Source license: CC0 1.0 Universal
+- License deed: https://creativecommons.org/publicdomain/zero/1.0/
+
+CC0 permits copying, modification, and redistribution without required attribution. This notice is included voluntarily to preserve the artwork's provenance.
+
+# Legal / Homebrew Content Policy
 
 This is unofficial homebrew content for use with Cyberpunk RED.
 
@@ -131,9 +146,3 @@ This project is provided free of charge under the R. Talsorian Games Homebrew Co
 Vendit Persistent Shops for use with Cyberpunk RED is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
 
 Cyberpunk RED and related properties are the property of R. Talsorian Games and their respective licensees.
-
-## Credts and Assets Notice
-
-This project is unofficial fan tooling and is not affiliated with R. Talsorian Games, Foundry Gaming LLC, or CD PROJEKT RED.
-
-As of v1.2.6 the bundled `assets/Vendit.svg` asset used from SVG Repo **Vending Machine**, **CC0 License** is recolored with Core System styling and may be recolored or further refined as needed for future releases. Full attribution and the license text are included in THIRD_PARTY_NOTICES.md.
