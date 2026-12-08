@@ -5,7 +5,7 @@ Module creation assisted by AI from macro v3.0.3, legacy macro can be found in C
 
 The bundled Binder icon is now a CC0-based SVG asset recolored for Vendit using `#E64539` on `#1B1F21`, replacing the earlier WebP-based icon.
 
-Version **1.3.1** adds Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12 support.`
+Version **1.3.1** adds Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility `DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12 support.`
 
 ## Installation
 
@@ -25,7 +25,7 @@ Inspection does not purchase an item or open its editable sheet. With an active 
 
 ## Compatibility
 
-Foundry VTT **12-13** (verified **12.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
+Foundry VTT **12-13** (verified **13.351**); Cyberpunk RED **0.92.1-0.93.0** (verified **0.93.0**).
 
 | Recommended module | Minimum | Verified | Maximum |
 | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ game.vendit.ensureBinderMacro({ repair: true, notify: true });
 
 Legacy `game.venditrun(...)` remains available.
 
-## Credts and Assets Notice
+## Credits and Assets Notice
 
 This project is unofficial fan tooling and is not affiliated with R. Talsorian Games, Foundry Gaming LLC, or CD PROJEKT RED.
 
@@ -137,7 +137,7 @@ As of v1.2.6 the bundled `assets/Vendit.svg` artwork is a recolored derivative o
 
 CC0 permits copying, modification, and redistribution without required attribution. This notice is included voluntarily to preserve the artwork's provenance.
 
-# Legal / Homebrew Content Policy
+## Legal / Homebrew Content Policy
 
 This is unofficial homebrew content for use with Cyberpunk RED.
 
