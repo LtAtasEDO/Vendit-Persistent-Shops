@@ -1,4 +1,4 @@
-/***** Vendit™ Persistent Shops Module (v1.3.0; converted from macro v3.0.3)
+/***** Vendit™ Persistent Shops Module (v1.3.1; converted from macro v3.0.3)
  * UI: Player "Buy" button narrower (no flex-grow)
  * UI: Edit dialog uses a single scrollbar (window-content); list no longer scrolls separately
  * Fix: data-items attribute typo that broke item rows (and delete ✖ appearance)
@@ -9,7 +9,7 @@
 *****/
 
 const MODULE_ID = "vendit";
-const MODULE_VERSION = "1.3.0";
+const MODULE_VERSION = "1.3.1";
 const STORE_NS = MODULE_ID;
 const STORE_KEY = "db";
 const FLAG_VER  = 7;
@@ -28,6 +28,9 @@ const esc = (s="") => String(s)
   .replaceAll("&","&amp;").replaceAll("<","&lt;")
   .replaceAll(">","&gt;").replaceAll('"',"&quot;")
   .replaceAll("'","&#039;");
+const makeId = (length = 16) =>
+  foundry?.utils?.randomID?.(length)
+  ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.slice(0, length);
 const currentSceneId = () => canvas?.scene?.id ?? null;
 const currentSceneName = () => canvas?.scene?.name ?? "";
 const activeSceneDocument = () => game.scenes?.find?.(scene => scene.active) ?? null;
@@ -210,12 +213,18 @@ async function adjustWealth(actor, delta, reason="Vendit Transaction"){
   await actor.update({"system.wealth": w});
 }
 async function giveItem(actor, itemDoc){
-  const data = itemDoc.toObject(); delete data._id;
-  return actor.createEmbeddedDocuments("Item", [data]);
+  const data = foundry.utils.deepClone(itemDoc.toObject());
+  delete data._id;
+  delete data.flags?.["cyberpunk-red-core"]?.cprInstallTree;
+  delete data.flags?.cprInstallTree;
+  return actor.createEmbeddedDocuments("Item", [data], {
+    createInstalled: false,
+    CPRsplitStack: true
+  });
 }
 async function byUUID(uuid){ try{ return await fromUuid(uuid); }catch{ return null; } }
 
-function purchaseNonce(){ return `${game.user?.id || "u"}-${Date.now()}-${randomID(8)}`; }
+function purchaseNonce(){ return `${game.user?.id || "u"}-${Date.now()}-${makeId(8)}`; }
 async function gmProcessPurchase(request){
   const fail = message => ({ok:false, message});
   try{
@@ -246,6 +255,7 @@ async function gmProcessPurchase(request){
     const funds = Number(buyer.system?.wealth?.value ?? 0);
     if (cost > funds) return fail(`${buyer.name} can’t afford ${item.name} (${cost} eb).`);
 
+    const existingIds = new Set(buyer.items.map(entry => entry.id));
     let created = [];
     let paid = false;
     try{
@@ -257,8 +267,13 @@ async function gmProcessPurchase(request){
       }
     }catch(error){
       try{
-        const ids = (created || []).map(entry => entry?.id).filter(Boolean);
-        if (ids.length) await buyer.deleteEmbeddedDocuments("Item", ids);
+        const ids = (created || []).map(entry => entry?.id).filter(id => id && !existingIds.has(id));
+        if (ids.length){
+          await buyer.deleteEmbeddedDocuments("Item", ids, {
+            unloadAmmo: false,
+            deleteInstalled: true
+          });
+        }
       }catch(rollbackError){ console.error("Vendit™ | Item rollback failed", rollbackError); }
       if (paid){
         try{ await adjustWealth(buyer, +cost, `Vendit Refund: ${item.name}`); }
@@ -312,34 +327,33 @@ function normalizePackKey(ref){
   if (itemMarker >= 0) value = value.slice(0, itemMarker);
   return value;
 }
+function matchingPacks(key, documentName){
+  if (!key) return [];
+  const direct = game.packs.get(key);
+  const low = key.toLowerCase();
+  const matches = game.packs.filter(pack => {
+    if (pack === direct || pack.documentName !== documentName) return false;
+    const values = [
+      pack.collection,
+      pack.metadata?.id,
+      pack.metadata?.name,
+      pack.metadata?.label,
+      pack.title,
+      `${pack.metadata?.packageName || ""}.${pack.metadata?.name || ""}`
+    ].filter(Boolean).map(value => String(value).toLowerCase());
+    return values.includes(low) || values.some(value => value.endsWith(`.${low}`));
+  });
+  if (direct?.documentName === documentName) matches.unshift(direct);
+  return matches;
+}
 function resolveItemPacks(ref){
-  const requested = splitReferenceList(ref);
-  const found = [];
-  const seen = new Set();
-  for (const raw of requested){
-    const key = normalizePackKey(raw);
-    const low = key.toLowerCase();
-    const matches = game.packs.filter(pack => {
-      if (pack.documentName !== "Item") return false;
-      const values = [
-        pack.collection,
-        pack.metadata?.id,
-        pack.metadata?.name,
-        pack.metadata?.label,
-        pack.title,
-        `${pack.metadata?.packageName || ""}.${pack.metadata?.name || ""}`
-      ].filter(Boolean).map(value => String(value).toLowerCase());
-      return values.includes(low) || values.some(value => value.endsWith(`.${low}`));
-    });
-    const direct = game.packs.get(key);
-    if (direct?.documentName === "Item") matches.unshift(direct);
-    for (const pack of matches){
-      if (seen.has(pack.collection)) continue;
-      seen.add(pack.collection);
-      found.push(pack);
+  const packs = new Map();
+  for (const raw of splitReferenceList(ref)){
+    for (const pack of matchingPacks(normalizePackKey(raw), "Item")){
+      packs.set(pack.collection, pack);
     }
   }
-  return found;
+  return [...packs.values()];
 }
 
 /* -------------------- RollTable resolver/draw -------------------- */
@@ -356,15 +370,20 @@ async function findSingleRollTable(ref){
     const splitAt = candidate.indexOf("::");
     const packKey = candidate.slice(0, splitAt).replace(/^Compendium\./i, "").trim();
     const rest = candidate.slice(splitAt + 2).trim();
-    const pack = game.packs.get(packKey);
-    if (pack?.documentName === "RollTable"){
-      const idx = await pack.getIndex({fields:["name"]});
-      const low = rest.toLowerCase();
-      const hit = idx.find(entry => entry._id === rest)
-        || idx.find(entry => entry.name?.toLowerCase() === low)
-        || idx.find(entry => entry.name?.toLowerCase().includes(low));
-      if (hit) return pack.getDocument(hit._id);
+    if (!rest) return null;
+    const low = rest.toLowerCase();
+    for (const pack of matchingPacks(packKey, "RollTable")){
+      try{
+        const index = await pack.getIndex({fields:["name"]});
+        const hit = index.find(entry => entry._id === rest)
+          || index.find(entry => entry.name?.toLowerCase() === low)
+          || index.find(entry => entry.name?.toLowerCase().includes(low));
+        if (!hit) continue;
+        const table = await pack.getDocument(hit._id);
+        if (table) return table;
+      }catch{}
     }
+    return null;
   }
 
   const worldById = game.tables.get(candidate);
@@ -416,6 +435,11 @@ async function resolveTableResultDocument(result){
     }
   }catch{}
 
+  if (result.documentUuid){
+    const doc = await byUUID(result.documentUuid);
+    if (doc) return doc;
+  }
+
   const collection = String(result.documentCollection || result.collection || "").trim();
   const documentId = String(result.documentId || result.documentID || "").trim();
   if (collection && documentId){
@@ -437,7 +461,7 @@ async function resolveTableResultDocument(result){
     }catch{}
   }
 
-  const text = String(result.text || "");
+  const text = String(result.description || result.text || "");
   const uuidMatch = text.match(/@UUID\[([^\]]+)\]/i);
   if (uuidMatch){
     try{
@@ -543,7 +567,7 @@ async function resolveShopPreview(payload){
   return buildShopPreview(source, stock);
 }
 function showShopPreview(preview, accent){
-  const bodyId = `vendit-preview-${randomID()}`;
+  const bodyId = `vendit-preview-${makeId()}`;
   const style = document.createElement("style");
   style.textContent = makeCSS(bodyId, accent) + `
     #${bodyId} .preview-head{display:flex;align-items:center;gap:14px;padding:14px}
@@ -560,12 +584,16 @@ function showShopPreview(preview, accent){
     ${preview.details?.length ? `<div class="card preview-details">${preview.details.map(d=>`<div><b>${esc(d.label)}:</b> ${esc(d.value)}</div>`).join("")}</div>` : ""}
     <div class="card preview-description">${sanitizePreviewDescription(preview.description) || '<p class="muted">No description provided.</p>'}</div>
   </div></div>`;
-  return new Dialog({title:"Vendit™ — Item Preview", content, buttons:{close:{label:"Close"}}, render:html=>{
-    document.head.appendChild(style);
-    const app = html[0].closest(".app");
-    app.classList.add(`dialog-host-${bodyId}`);
-    forceFooterButtons(app, accent);
-  }, close:html=>cleanupDialogAfterClose(html, {bodyId, style})}, {width:720,resizable:true}).render(true);
+  return openVenditDialog({
+    title: "Vendit™ — Item Preview",
+    content,
+    bodyId,
+    accent,
+    style,
+    width: 720,
+    resizable: true,
+    autosize: false
+  });
 }
 async function openStockPreview(shop, stock, buyer, accent){
   const payload = {nonce:purchaseNonce(), userId:game.user.id, shopId:shop.id, buyerUuid:buyer.uuid, itemUuid:stock.uuid};
@@ -582,7 +610,6 @@ async function openStockPreview(shop, stock, buyer, accent){
   });
   return showShopPreview(result,accent);
 }
-
 
 /* -------------------- theme -------------------- */
 function makeCSS(bodyId, accent="#00FFF7"){
@@ -628,14 +655,29 @@ function makeCSS(bodyId, accent="#00FFF7"){
   flex:0 0 auto !important; gap:8px !important; padding:8px 10px !important; margin:0 !important;
   background:var(--bg) !important; border-top:1px solid var(--edge) !important;
 }
-.dialog-host-${bodyId} .dialog-button{
+.dialog-host-${bodyId} .dialog-form,
+.dialog-host-${bodyId} .dialog-content{
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
+.dialog-host-${bodyId} .dialog-buttons,
+.dialog-host-${bodyId} .form-footer{
+  flex:0 0 auto !important; gap:8px !important; padding:8px 10px !important; margin:0 !important;
+  background:var(--bg) !important; border-top:1px solid var(--edge) !important;
+}
+.dialog-host-${bodyId} .dialog-button,
+.dialog-host-${bodyId} .form-footer button{
   flex:0 0 auto !important; width:auto !important; min-width:106px !important; height:36px !important;
   margin:0 !important; padding:0 16px !important; border:2px solid var(--accent) !important;
   border-radius:4px !important; background:transparent !important; color:var(--text) !important;
   font-weight:850 !important; box-shadow:none !important;
 }
 .dialog-host-${bodyId} .dialog-button:hover,
-.dialog-host-${bodyId} .dialog-button:focus{ color:var(--secondary) !important; border-color:var(--secondary) !important; box-shadow:0 0 12px color-mix(in srgb, var(--secondary) 35%, transparent) !important; }
+.dialog-host-${bodyId} .dialog-button:focus,
+.dialog-host-${bodyId} .form-footer button:hover,
+.dialog-host-${bodyId} .form-footer button:focus{
+  color:var(--secondary) !important; border-color:var(--secondary) !important;
+  box-shadow:0 0 12px color-mix(in srgb, var(--secondary) 35%, transparent) !important;
+}
 
 #${bodyId}{ --accent:${accent}; --secondary:${secondary}; --bg:${bg}; --panel:${panel}; --panel2:${panel2}; --text:${text}; --muted:${muted}; --danger:${danger}; color:var(--text); color-scheme:dark; }
 #${bodyId} *{ box-sizing:border-box; }
@@ -730,7 +772,7 @@ function makeCSS(bodyId, accent="#00FFF7"){
 
 /* Footer buttons: dimensions only; colors come from the scoped Vendit skin. */
 function forceFooterButtons(app, accent){
-  const btns = app.querySelectorAll(".dialog-buttons .dialog-button");
+  const btns = app.querySelectorAll(".dialog-buttons .dialog-button, .form-footer button");
   for (const b of btns){
     Object.assign(b.style, {fontFamily:"inherit", fontSize:"14px", height:"36px", minHeight:"36px", lineHeight:"1.15"});
   }
@@ -740,7 +782,7 @@ function forceFooterButtons(app, accent){
 function autosizeDialog(appEl, bodyId){
   const app = appEl?.[0] ?? appEl; if (!app) return;
   const header  = app.querySelector(".window-header");
-  const footer  = app.querySelector(".dialog-buttons");
+  const footer  = app.querySelector(".dialog-buttons, .form-footer");
   const content = app.querySelector(".window-content");
   const wrap    = content?.querySelector(`#${bodyId} .wrap`);
   if (!content || !wrap) return;
@@ -814,7 +856,124 @@ function cleanupDialogAfterClose(appEl, {bodyId="", style=null, observer=null, d
     try{ if (app instanceof HTMLElement && bodyId) app.classList.remove(`dialog-host-${bodyId}`); }catch{}
   }, Math.max(250, Number(delay)||450));
 }
+function openVenditDialog({
+  title,
+  content,
+  bodyId,
+  accent,
+  style,
+  width = null,
+  resizable = true,
+  autosize = true,
+  onSave = null,
+  onRender = null,
+  onClose = null
+}){
+  let observer = null;
+  let closed = false;
+  const hostClass = `dialog-host-${bodyId}`;
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
 
+  const attach = (appEl) => {
+    if (!appEl) return;
+    if (style && !style.isConnected) document.head.appendChild(style);
+    appEl.classList.add(hostClass);
+    forceFooterButtons(appEl, accent);
+    if (autosize){
+      autosizeDialog(appEl, bodyId);
+      requestAnimationFrame(() => autosizeDialog(appEl, bodyId));
+      observer?.disconnect?.();
+      observer = observeResize(appEl, bodyId);
+    }
+    const root = appEl.querySelector(`#${bodyId}`);
+    if (root && !root.dataset.venditEnterGuard){
+      root.dataset.venditEnterGuard = "1";
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && event.target?.tagName === "INPUT"){
+          event.preventDefault();
+        }
+      });
+    }
+    if (root && onRender) onRender(root, appEl);
+  };
+
+  const finishClose = (appEl) => {
+    if (closed) return;
+    closed = true;
+    cleanupDialogAfterClose(appEl, {bodyId, style, observer});
+    if (onClose) onClose();
+  };
+
+  if (DialogV2){
+    const buttons = [];
+    if (onSave){
+      buttons.push({
+        action: "save",
+        label: "Save",
+        callback: async (event, button, dialog) => {
+          const root = dialog.element?.querySelector(`#${bodyId}`);
+          if (root) return onSave(root, dialog.element);
+        }
+      });
+    }
+    buttons.push({action: "close", label: "Close"});
+    const position = {height: "auto"};
+    if (width) position.width = width;
+    const dlg = new DialogV2({
+      window: {title, resizable},
+      content,
+      buttons,
+      position,
+      classes: [hostClass]
+    });
+    dlg.addEventListener("render", () => attach(dlg.element));
+    dlg.addEventListener("close", () => finishClose(dlg.element));
+    dlg.render({force: true});
+    return dlg;
+  }
+
+  const buttons = {};
+  if (onSave){
+    buttons.save = {
+      label: "Save",
+      callback: async (html) => {
+        const root = html[0].querySelector(`#${bodyId}`);
+        if (root) return onSave(root, html[0].closest(".app"));
+      }
+    };
+  }
+  buttons.close = {label: "Close"};
+  const options = {resizable};
+  if (width) options.width = width;
+  const dlg = new Dialog({
+    title,
+    content,
+    buttons,
+    render: (html) => attach(html[0].closest(".app")),
+    close: (html) => finishClose(html?.[0]?.closest?.(".app") ?? html)
+  }, options);
+  dlg.render(true);
+  return dlg;
+}
+
+async function confirmVenditAction({title, content}){
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (DialogV2?.confirm){
+    return !!(await DialogV2.confirm({
+      window: {title},
+      content,
+      yes: {default: false},
+      rejectClose: false
+    }));
+  }
+  return !!(await Dialog.confirm({
+    title,
+    content,
+    yes: () => true,
+    no: () => false,
+    defaultYes: false
+  }));
+}
 /* -------------------- quick add search helpers -------------------- */
 async function findItemByNameFromPack(packKey, name){
   const packs = resolveItemPacks(packKey);
@@ -1397,7 +1556,7 @@ function gridSpacesBetweenPoints(from, to){
     if (!canvas?.grid?.isGridless){
       const result = canvas?.grid?.measurePath?.([from, to]);
       const waypoint = result?.waypoints?.[result.waypoints.length - 1];
-      const spaces = Number(waypoint?.spaces);
+      const spaces = Number(waypoint?.spaces ?? result?.spaces);
       if (Number.isFinite(spaces)) return spaces;
     }
   }catch(error){ console.debug("Vendit™ | Grid measurement fallback", error); }
@@ -1511,8 +1670,8 @@ async function createDynamicVenditForTile(tileDoc){
   const globalDynamic = db.defaults.dynamic || defaultGlobalDynamic();
   if (!globalDynamic.autoTiles || !tileMatchesAutoKeywords(tile, globalDynamic.autoTileKeywords)) return null;
 
-  const template = db.vendits?.[globalDynamic.autoTileTemplateId] || null;
-  const id = `V-${randomID()}`;
+const template = db.vendits?.[globalDynamic.autoTileTemplateId] || null;
+  const id = `V-${makeId()}`;
   const scene = tile.parent;
   const shop = template ? foundry.utils.deepClone(template) : {
     id,
@@ -1598,7 +1757,7 @@ async function addDocumentToPool(pool, doc){
   return true;
 }
 async function openDynamicConfig(venditId, externalDB=null){
-  const bodyId = `vendit-dynamic-${randomID()}`;
+  const bodyId = `vendit-dynamic-${makeId()}`;
   const db = externalDB || await loadAll();
   const shop = db.vendits?.[venditId];
   if (!shop) return ui.notifications.warn(`Vendit not found: ${venditId}`);
@@ -1701,19 +1860,15 @@ async function openDynamicConfig(venditId, externalDB=null){
     await saveAll(db);
   }
 
-  const dlg = new Dialog({
-    title:`Dynamic Vendit — ${shop.name}`,
+  openVenditDialog({
+    title: `Dynamic Vendit — ${shop.name}`,
     content,
-    buttons:{save:{label:"Save", callback:async html => persist(html[0].querySelector(`#${bodyId}`))}, close:{label:"Close"}},
-    render:async html => {
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-      const root = html[0].querySelector(`#${bodyId}`);
-      forceFooterButtons(app, accent);
-      autosizeDialog(app, bodyId);
-      requestAnimationFrame(()=> autosizeDialog(app, bodyId));
-      dlg._mo = observeResize(app, bodyId);
+    bodyId,
+    accent,
+    style,
+    resizable: true,
+    onSave: async (root) => persist(root),
+    onRender: async (root, app) => {
       const stockPoolEl = root.querySelector("[data-stock-pool]");
       const salePoolEl = root.querySelector("[data-sale-pool]");
       const datalist = root.querySelector(`#${bodyId}-items`);
@@ -1819,13 +1974,12 @@ async function openDynamicConfig(venditId, externalDB=null){
           root.querySelector(".template-status").innerHTML = `Auto-Tile Template: <b>${active ? "YES" : "NO"}</b>`;
         }
       });
-    },
-    close:(appEl) => cleanupDialogAfterClose(appEl, {bodyId, style, observer:dlg._mo})
-  }, {resizable:true});
-  dlg.render(true);
+    }
+  });
 }
+
 async function openDynamicManager(externalDB=null){
-  const bodyId = `vendit-network-${randomID()}`;
+  const bodyId = `vendit-network-${makeId()}`;
   const db = externalDB || await loadAll();
   const accent = db.era2045 ? "#E64539" : "#00FFF7";
   const style = document.createElement("style"); style.textContent = makeCSS(bodyId, accent);
@@ -1863,28 +2017,25 @@ async function openDynamicManager(externalDB=null){
     <div class="list" data-network-list>${renderRows()}</div>
   </div></div>`;
 
-  const dlg = new Dialog({
-    title:"Vendit™ Dynamic Network",
+  openVenditDialog({
+    title: "Vendit™ Dynamic Network",
     content,
-    buttons:{save:{label:"Save", callback:async html => {
-      const root = html[0].querySelector(`#${bodyId}`);
+    bodyId,
+    accent,
+    style,
+    resizable: true,
+    onSave: async (root) => {
       globalDynamic.autoTiles = root.querySelector(".g-auto").checked;
       globalDynamic.autoTileKeywords = root.querySelector(".g-keywords").value.trim();
       const previousPingsMin = globalDynamic.salePingsMin;
       const previousPingsMax = globalDynamic.salePingsMax;
       globalDynamic.salePingsMin = clampInt(root.querySelector(".g-ping-min").value, 0, 48);
       globalDynamic.salePingsMax = clampInt(root.querySelector(".g-ping-max").value, globalDynamic.salePingsMin, 48);
-      // Rebuild on the next calendar tick when the GM changes the ping range.
       if (previousPingsMin !== globalDynamic.salePingsMin || previousPingsMax !== globalDynamic.salePingsMax) db.runtime.saleDayKey = "";
-      db.defaults.dynamic = globalDynamic; await saveAll(db);
-    }}, close:{label:"Close"}},
-    render:html => {
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-      const root = html[0].querySelector(`#${bodyId}`);
-      forceFooterButtons(app, accent); autosizeDialog(app, bodyId); requestAnimationFrame(()=>autosizeDialog(app, bodyId));
-      dlg._mo = observeResize(app, bodyId);
+      db.defaults.dynamic = globalDynamic;
+      await saveAll(db);
+    },
+    onRender: (root) => {
       root.addEventListener("click", async event => {
         const id = event.target.closest("[data-config]")?.getAttribute("data-config");
         if (id) return openDynamicConfig(id, db);
@@ -1907,15 +2058,13 @@ async function openDynamicManager(externalDB=null){
           ui.notifications.info("Auto-Tile template cleared.");
         }
       });
-    },
-    close:(appEl) => cleanupDialogAfterClose(appEl, {bodyId, style, observer:dlg._mo})
-  }, {resizable:true});
-  dlg.render(true);
+    }
+  });
 }
 
 /* -------------------- Options dialog -------------------- */
 async function openOptions(externalDB=null){
-  const bodyId = `vendit-options-${randomID()}`;
+  const bodyId = `vendit-options-${makeId()}`;
   const db = externalDB || await loadAll();
   const accent = db.era2045 ? "#E64539" : "#00FFF7";
   const style = document.createElement("style"); style.textContent = makeCSS(bodyId, accent);
@@ -1941,25 +2090,24 @@ async function openOptions(externalDB=null){
     </div>
   </div></div>`;
 
-  const dlg = new Dialog({
-    title:"Vendit™ Options", content,
-    buttons:{
-      save:{label:"Save", callback:async html => {
-        const root = html[0].querySelector(`#${bodyId}`);
-        db.defaults = {
-          ...(db.defaults||{}),
-          packKey:root.querySelector(".pack").value.trim(),
-          rollTable:root.querySelector(".table").value.trim(),
-          interactionRangeSquares:Math.max(0, Math.min(12, Number(root.querySelector(".interaction-range")?.value ?? 2)))
-        };
-        db.era2045 = !!root.querySelector(".era").checked; await saveAll(db);
-      }}, close:{label:"Close"}
+  openVenditDialog({
+    title: "Vendit™ Options",
+    content,
+    bodyId,
+    accent,
+    style,
+    resizable: true,
+    onSave: async (root) => {
+      db.defaults = {
+        ...(db.defaults || {}),
+        packKey: root.querySelector(".pack").value.trim(),
+        rollTable: root.querySelector(".table").value.trim(),
+        interactionRangeSquares: Math.max(0, Math.min(12, Number(root.querySelector(".interaction-range")?.value ?? 2)))
+      };
+      db.era2045 = !!root.querySelector(".era").checked;
+      await saveAll(db);
     },
-    render:html => {
-      document.head.appendChild(style);
-      const app = html[0].closest(".app"); app.classList.add(`dialog-host-${bodyId}`);
-      forceFooterButtons(app, accent); autosizeDialog(app, bodyId); requestAnimationFrame(()=>autosizeDialog(app, bodyId)); dlg._mo=observeResize(app, bodyId);
-      const root = html[0].querySelector(`#${bodyId}`);
+    onRender: (root) => {
       root.querySelector("[data-test-pack]")?.addEventListener("click", () => {
         const packs = resolveItemPacks(root.querySelector(".pack").value);
         if (!packs.length) return ui.notifications.warn("No Item compendium matched those pack keys.");
@@ -1972,16 +2120,14 @@ async function openOptions(externalDB=null){
         ui.notifications.info(`Matched ${preview.count} RollTable${preview.count===1?"":"s"}.`);
       });
       root.querySelector("[data-binder]")?.addEventListener("click", () => ensureBinderMacro({repair:true, notify:true}));
-    },
-    close:app => cleanupDialogAfterClose(app, {bodyId, style, observer:dlg._mo})
-  }, {resizable:true});
-  dlg.render(true);
+    }
+  });
 }
 
 /* -------------------- Admin UI -------------------- */
 async function openAdmin() {
   if (!game.user.isGM) return ui.notifications.warn("Only a GM can open the Vendit Manager.");
-  const bodyId = `vendit-${randomID()}`;
+  const bodyId = `vendit-${makeId()}`;
   const sceneId = currentSceneId();
   const db = await loadAll();
   const accent = db.era2045 ? "#E64539" : "#00FFF7";
@@ -2026,22 +2172,14 @@ async function openAdmin() {
     </div>
   </div>`;
 
-  const dlg = new Dialog({
+  openVenditDialog({
     title: "Vendit™ Manager",
     content,
-    buttons: { close: { label: "Close" } },
-    render: (html)=>{
-      document.head.appendChild(style);
-      const app = html[0].closest(".app");
-      app.classList.add(`dialog-host-${bodyId}`);
-      forceFooterButtons(app, accent);
-      autosizeDialog(app, bodyId);
-      requestAnimationFrame(()=> autosizeDialog(app, bodyId));
-      dlg._mo = observeResize(app, bodyId);
-
-      const root = html[0].querySelector(`#${bodyId}`);
+    bodyId,
+    accent,
+    style,
+    onRender: (root, app) => {
       const $list = root.querySelector("[data-list]");
-
       const refresh = ()=>{ $list.innerHTML = renderList(); autosizeDialog(app, bodyId); };
 
       root.querySelector("[data-new]").addEventListener("click", ()=> editVendit());
@@ -2056,10 +2194,9 @@ async function openAdmin() {
         if (idDynamic) return openDynamicConfig(idDynamic, db);
         if (idEdit) return editVendit(db.vendits[idEdit]);
         if (idDel) {
-          const ok = await Dialog.confirm({
-            title:"Delete Vendit",
-            content:`<p>Delete <b>${esc(db.vendits[idDel]?.name ?? idDel)}</b>?</p>`,
-            yes: ()=> true, no: ()=> false, defaultYes: false
+          const ok = await confirmVenditAction({
+            title: "Delete Vendit",
+            content: `<p>Delete <b>${esc(db.vendits[idDel]?.name ?? idDel)}</b>?</p>`
           });
           if (!ok) return;
           await deleteVendit(db, idDel);
@@ -2069,9 +2206,10 @@ async function openAdmin() {
       });
 
       async function editVendit(v=null){
-        const editorBodyId = `vendit-edit-${randomID()}`;
+        const editorBodyId = `vendit-edit-${makeId()}`;
+        const style2 = document.createElement("style"); style2.textContent = makeCSS(editorBodyId, accent);
         const data = v ? foundry.utils.deepClone(v) : {
-          id: randomID(), name: "New Vendit", sceneOnly: true,
+          id: makeId(), name: "New Vendit", sceneOnly: true,
           sceneId, sceneName: canvas?.scene?.name ?? "",
           packKey: db.defaults?.packKey ?? "",
           rollTable: db.defaults?.rollTable ?? "",
@@ -2080,10 +2218,10 @@ async function openAdmin() {
           dynamic:defaultDynamicSettings()
         };
 
-        db.vendits[data.id] = data; await saveAll(db); // ensure it exists immediately
+        db.vendits[data.id] = data; await saveAll(db);
         refresh();
 
-        const content = `
+        const editContent = `
         <div id="${editorBodyId}">
           <div class="wrap">
             <div class="status-strip"><b>VENDIT™ INVENTORY EDITOR</b><span>${data.dynamic?.enabled ? "DYNAMIC" : "STATIC"}</span></div>
@@ -2140,59 +2278,47 @@ async function openAdmin() {
           `).join("");
         }
 
-        const edDlg = new Dialog({
+        openVenditDialog({
           title: `Edit Vendit — ${data.name}`,
-          content,
-          buttons: {
-            save: { label:"Save", callback: async (html)=>{
-              const root = html[0].querySelector(`#${editorBodyId}`);
-              data.name      = root.querySelector(".v-name").value.trim() || data.name;
-              const newId    = root.querySelector(".v-id").value.trim()   || data.id;
-              data.sceneOnly = root.querySelector(".v-scene").checked;
-              if (data.sceneOnly) { data.sceneId = sceneId; data.sceneName = canvas?.scene?.name ?? ""; }
-              data.packKey   = root.querySelector(".v-pack").value.trim();
-              data.rollTable = root.querySelector(".v-table").value.trim();
+          content: editContent,
+          bodyId: editorBodyId,
+          accent,
+          style: style2,
+          onSave: async (edRoot) => {
+            data.name      = edRoot.querySelector(".v-name").value.trim() || data.name;
+            const newId    = edRoot.querySelector(".v-id").value.trim()   || data.id;
+            data.sceneOnly = edRoot.querySelector(".v-scene").checked;
+            if (data.sceneOnly) { data.sceneId = sceneId; data.sceneName = canvas?.scene?.name ?? ""; }
+            data.packKey   = edRoot.querySelector(".v-pack").value.trim();
+            data.rollTable = edRoot.querySelector(".v-table").value.trim();
 
-              if (newId !== data.id && db.vendits?.[newId]) {
-                ui.notifications.warn("That Vendit ID is already in use. Choose a unique ID.");
-                return false;
-              }
+            if (newId !== data.id && db.vendits?.[newId]) {
+              ui.notifications.warn("That Vendit ID is already in use. Choose a unique ID.");
+              return false;
+            }
 
-              if (newId !== data.id) {
-                const oldId = data.id;
-                delete db.vendits[oldId];
-                data.id = newId;
-                if (db.defaults?.dynamic?.autoTileTemplateId === oldId) db.defaults.dynamic.autoTileTemplateId = newId;
-                if (data.tileUuid){
-                  try{
-                    const tile = await fromUuid(data.tileUuid);
-                    if (tile?.documentName === "Tile" && venditIdFromTile(tile) === oldId) await tile.setFlag(MODULE_ID, "venditId", newId);
-                  }catch(error){ console.warn("Vendit™ | Could not update Tile after Vendit ID change", error); }
-                }
+            if (newId !== data.id) {
+              const oldId = data.id;
+              delete db.vendits[oldId];
+              data.id = newId;
+              if (db.defaults?.dynamic?.autoTileTemplateId === oldId) db.defaults.dynamic.autoTileTemplateId = newId;
+              if (data.tileUuid){
+                try{
+                  const tile = await fromUuid(data.tileUuid);
+                  if (tile?.documentName === "Tile" && venditIdFromTile(tile) === oldId) await tile.setFlag(MODULE_ID, "venditId", newId);
+                }catch(error){ console.warn("Vendit™ | Could not update Tile after Vendit ID change", error); }
               }
-              db.vendits[data.id] = data; await saveAll(db);
-              refresh();
-            }},
-            close: { label:"Close" }
+            }
+            db.vendits[data.id] = data; await saveAll(db);
+            refresh();
           },
-          render: (html)=>{
-            const style2 = document.createElement("style"); style2.textContent = makeCSS(editorBodyId, accent);
-            document.head.appendChild(style2); edDlg._style = style2;
-
-            const app = html[0].closest('.app');
-            app.classList.add(`dialog-host-${editorBodyId}`);
-            forceFooterButtons(app, accent);
-
-            const root = html[0].querySelector(`#${editorBodyId}`);
-            const $items    = root.querySelector("[data-items]");
-            const $drop     = root.querySelector("[data-drop]");
-            const $datalist = root.querySelector("#vendit-suggest");
-            const $quick    = root.querySelector(".v-quick");
-            const $packIn   = root.querySelector(".v-pack");
-            const $tableIn  = root.querySelector(".v-table");
-
-            // prevent Enter from submitting the entire dialog
-            root.addEventListener("keydown",(e)=>{ if (e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); }}, true);
+          onRender: (edRoot, edApp) => {
+            const $items    = edRoot.querySelector("[data-items]");
+            const $drop     = edRoot.querySelector("[data-drop]");
+            const $datalist = edRoot.querySelector("#vendit-suggest");
+            const $quick    = edRoot.querySelector(".v-quick");
+            const $packIn   = edRoot.querySelector(".v-pack");
+            const $tableIn  = edRoot.querySelector(".v-table");
 
             async function buildSuggestions(){
               const seen = new Set(); const options = [];
@@ -2222,7 +2348,7 @@ async function openAdmin() {
 
             async function commit(){ db.vendits[data.id]=data; await saveAll(db); refresh(); }
 
-            root.addEventListener("input", async (ev)=>{
+            edRoot.addEventListener("input", async (ev)=>{
               const card = ev.target.closest(".card"); const idx = Number(card?.getAttribute("data-i"));
               if (Number.isNaN(idx) || !data.items[idx]) return;
               const it = data.items[idx];
@@ -2238,7 +2364,7 @@ async function openAdmin() {
               if (ev.target.classList.contains("qty"))  { it.qty   = Math.max(0, Number(ev.target.value|0)); await commit(); }
             });
 
-            root.addEventListener("change", async (ev)=>{
+            edRoot.addEventListener("change", async (ev)=>{
               if (ev.target.classList.contains("inf")){
                 const card = ev.target.closest(".card"); const idx = Number(card?.getAttribute("data-i")); if (Number.isNaN(idx)) return;
                 const it = data.items[idx]; it.infinite = ev.target.checked;
@@ -2257,12 +2383,12 @@ async function openAdmin() {
               data.items.push({ uuid: doc.uuid, name: doc.name, img: doc.img, price:cleanPrice, basePrice:cleanPrice, regularPrice:cleanPrice, priceFactor:100, qty:1, infinite:false, dynamicManaged:false, saleUntil:0, saleFactor:0 });
               if ($items) $items.innerHTML = renderItems();
               $quick.value = "";
-              await commit(); autosizeDialog(app, editorBodyId);
+              await commit(); autosizeDialog(edApp, editorBodyId);
             }
 
-            root.addEventListener("click", async (ev)=>{
+            edRoot.addEventListener("click", async (ev)=>{
               const i = ev.target.closest("[data-rem]")?.getAttribute("data-rem");
-              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app, editorBodyId); }
+              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(edApp, editorBodyId); }
               if (ev.target.closest("[data-qadd]")) return doQuickAdd();
               if (ev.target.closest("[data-testr]")){
                 const ref = $tableIn.value.trim() || db.defaults.rollTable;
@@ -2276,7 +2402,6 @@ async function openAdmin() {
               }
             });
 
-            // Drag & drop
             function dragOver(e){ e.preventDefault(); $drop.classList.add("drag"); }
             function dragLeave(e){ e.preventDefault(); $drop.classList.remove("drag"); }
             async function onDrop(e){
@@ -2289,33 +2414,22 @@ async function openAdmin() {
               const price = (doc.system?.price?.market != null) ? Number(doc.system.price.market) : (Number(doc.system?.price) || 0);
               const cleanPrice = Math.max(0, price|0);
               data.items.push({ uuid, name: doc.name, img: doc.img, price:cleanPrice, basePrice:cleanPrice, regularPrice:cleanPrice, priceFactor:100, qty:1, infinite:false, dynamicManaged:false, saleUntil:0, saleFactor:0 });
-              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app, editorBodyId);
+              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(edApp, editorBodyId);
             }
             $drop.addEventListener("dragover", dragOver);
             $drop.addEventListener("dragleave", dragLeave);
             $drop.addEventListener("drop", onDrop);
-
-            autosizeDialog(app, editorBodyId);
-            requestAnimationFrame(()=> autosizeDialog(app, editorBodyId));
-            edDlg._mo = observeResize(app, editorBodyId);
           },
-          close: (appEl)=>{
-            cleanupDialogAfterClose(appEl, {bodyId:editorBodyId, style:edDlg._style, observer:edDlg._mo});
-            refresh(); // make sure the manager reflects final state
-          }
+          onClose: () => refresh()
         });
-        edDlg.render(true);
       }
-    },
-    close: (appEl)=> cleanupDialogAfterClose(appEl, {bodyId, style, observer:dlg._mo})
+    }
   });
-
-  dlg.render(true);
 }
 
 /* -------------------- Player shop -------------------- */
 async function openShop(venditId, {interactionTile=null, interactionToken=null, enforceProximity=false}={}){
-  const bodyId = `vendit-shop-${randomID()}`;
+  const bodyId = `vendit-shop-${makeId()}`;
   const sceneId = currentSceneId();
   if (isCalendarPrimaryGM()) await processCalendarTick({allowSalePing:false});
   const db = await loadAll();
@@ -2328,8 +2442,6 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
   const buyer = preferredToken?.actor ?? canvas.tokens.controlled[0]?.actor ?? game.user.character;
   if(!buyer) return ui.notifications.warn("Select a token or set a Player Character.");
 
-  // Any player interaction originating from a Tile is range-gated. A directly
-  // bound Vendit is also range-gated even if somebody tries to call openShop by ID.
   if (!game.user.isGM && (enforceProximity || interactionTile || shop.tileUuid)){
     const check = await validateVenditProximity(shop, buyer, {
       tile:interactionTile,
@@ -2363,13 +2475,13 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
     <div class="list" data-list>${renderItems()}</div>
   </div></div>`;
 
-  const dlg = new Dialog({
-    title:"Vendit™", content, buttons:{close:{label:"Close"}},
-    render:html => {
-      document.head.appendChild(style);
-      const app = html[0].closest(".app"); app.classList.add(`dialog-host-${bodyId}`);
-      forceFooterButtons(app, accent); autosizeDialog(app, bodyId); requestAnimationFrame(()=>autosizeDialog(app, bodyId)); dlg._mo=observeResize(app, bodyId);
-      const root = html[0].querySelector(`#${bodyId}`);
+  openVenditDialog({
+    title: "Vendit™",
+    content,
+    bodyId,
+    accent,
+    style,
+    onRender: (root) => {
       root.querySelector("[data-list]")?.addEventListener("click", async ev => {
         const control = ev.target.closest("[data-inspect]");
         if (!control || control.disabled) return;
@@ -2386,7 +2498,6 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
         const iStr = button?.getAttribute("data-i"); if (iStr == null || button.disabled) return;
         const i = Number(iStr); const it = items[i]; if (!it) return;
         if (!it.infinite && Number(it.qty||0) <= 0) return ui.notifications.warn(`${it.name} is sold out.`);
-        // Lock immediately, then let the GM atomically validate funds + stock + Item delivery.
         button.disabled = true; button.dataset.busy = "1";
         const previous = button.innerHTML; button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> DISPENSING`;
         try{
@@ -2415,10 +2526,8 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
           button.disabled=false; button.innerHTML=previous;
         }finally{ delete button.dataset.busy; }
       });
-    },
-    close:appEl => cleanupDialogAfterClose(appEl, {bodyId, style, observer:dlg._mo})
+    }
   });
-  dlg.render(true);
 }
 
 /* -------------------- generated Monk's Active Tiles binder -------------------- */
@@ -2561,17 +2670,31 @@ Hooks.once("ready", async () => {
 
 Hooks.on("getSceneControlButtons", (controls) => {
   if (!game.user?.isGM) return;
-  // Match Bodega™: the manager lives under Token controls instead of being hidden on the Tile layer.
-  const target = controls.find(c => c.name === "token");
+  if (Array.isArray(controls)) {
+    const target = controls.find(c => c.name === "token");
+    if (!target) return;
+    target.tools ||= [];
+    if (target.tools.some(t => t.name === "vendit-manager")) return;
+    target.tools.push({
+      name: "vendit-manager",
+      title: "Vendit™ Manager",
+      icon: "fas fa-store",
+      button: true,
+      visible: true,
+      onClick: () => openAdmin()
+    });
+    return;
+  }
+  const target = controls.tokens ?? controls.token;
   if (!target) return;
-  target.tools ||= [];
-  if (target.tools.some(t => t.name === "vendit-manager")) return;
-  target.tools.push({
-    name:"vendit-manager",
-    title:"Vendit™ Manager",
-    icon:"fas fa-store",
-    button:true,
-    visible:true,
-    onClick:() => openAdmin()
-  });
+  target.tools ||= {};
+  if (target.tools["vendit-manager"]) return;
+  target.tools["vendit-manager"] = {
+    name: "vendit-manager",
+    title: "Vendit™ Manager",
+    icon: "fas fa-store",
+    button: true,
+    visible: true,
+    onChange: () => openAdmin()
+  };
 });
