@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.3.1 — 2026-12-08
+## 1.3.2
+- Added recommended Simple Calendar Reborn 2.5.4 for Foundry v13 support while preserving Simple Calendar 2.4.18 for Foundry v12 support in array format.
+- Updated `scripts/vendit.js` to 1.3.2, all other 1.3.1 changes preserved.
+- Updated `module.json` to include recommended Simple Calendar Reborn 2.5.4 for Foundry v13 support.
+- Added recommended Simple Calendar Reborn/Simple Best Practices to `README.md`.
+
+## 1.3.1
 
 - Added Foundry VTT v13 (verified 13.351) and Cyberpunk RED Core 0.93.0 compatibility while preserving Foundry v12 support.
 - Replaced removed global `randomID()` calls with `foundry.utils.randomID()`.
