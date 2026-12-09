@@ -1,5 +1,4 @@
-/***** Vendit™ Persistent Shops Module (v1.3.2; converted from macro v3.0.3)
- * HOT Patch for Simple Calendar Reborn Integration for V13 Support
+/***** Vendit™ Persistent Shops Module (v1.3.3; converted from macro v3.0.3)
  * UI: Player "Buy" button narrower (no flex-grow)
  * UI: Edit dialog uses a single scrollbar (window-content); list no longer scrolls separately
  * Fix: data-items attribute typo that broke item rows (and delete ✖ appearance)
@@ -10,7 +9,7 @@
 *****/
 
 const MODULE_ID = "vendit";
-const MODULE_VERSION = "1.3.2";
+const MODULE_VERSION = "1.3.3";
 const STORE_NS = MODULE_ID;
 const STORE_KEY = "db";
 const FLAG_VER  = 7;
@@ -695,6 +694,7 @@ async function openStockPreview(shop, stock, buyer, accent){
   return showShopPreview(result,accent);
 }
 
+
 /* -------------------- theme -------------------- */
 function makeCSS(bodyId, accent="#00FFF7"){
   const is2045 = String(accent).toUpperCase() === "#E64539";
@@ -710,8 +710,11 @@ function makeCSS(bodyId, accent="#00FFF7"){
   --accent:${accent}; --secondary:${secondary}; --bg:${bg}; --panel:${panel}; --panel2:${panel2};
   --text:${text}; --muted:${muted}; --danger:${danger}; --edge:rgba(255,255,255,.09);
   max-width:96vw;
+  max-height:min(920px, calc(100vh - 24px)) !important;
+  display:flex !important; flex-direction:column !important;
 }
 .dialog-host-${bodyId} .window-header{
+  flex:0 0 auto !important;
   background:var(--bg) !important; color:var(--text) !important;
   border:2px solid var(--accent) !important; border-bottom:0 !important;
   border-radius:10px 10px 0 0 !important;
@@ -721,6 +724,8 @@ function makeCSS(bodyId, accent="#00FFF7"){
 .dialog-host-${bodyId} .window-header .close,
 .dialog-host-${bodyId} .window-header .popout{ color:var(--text) !important; font-weight:850; }
 .dialog-host-${bodyId} .window-content{
+  display:flex !important; flex-direction:column !important;
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
   color:var(--text) !important;
   background-color:var(--bg) !important;
   background-image:
@@ -735,8 +740,14 @@ function makeCSS(bodyId, accent="#00FFF7"){
   border:2px solid var(--accent) !important; border-top:0 !important;
   border-radius:0 0 10px 10px !important; padding:10px !important;
 }
-.dialog-host-${bodyId} .dialog-form,
+.dialog-host-${bodyId} .dialog-form{
+  display:flex !important; flex-direction:column !important;
+  flex:1 1 auto !important; min-height:0 !important; overflow:hidden !important;
+  gap:0 !important; margin:0 !important; padding:0 !important;
+}
 .dialog-host-${bodyId} .dialog-content{
+  flex:1 1 auto !important; min-height:0 !important;
+  overflow-y:auto !important; overflow-x:hidden !important;
   gap:0 !important; margin:0 !important; padding:0 !important;
 }
 .dialog-host-${bodyId} .dialog-buttons,
@@ -899,20 +910,11 @@ function autosizeDialog(appEl, bodyId){
   const natural = wrap.scrollHeight + hH + fH + margin;
   const cap = Math.max(380, Math.min(window.innerHeight - 24, 920));
 
+  app.style.maxHeight = `${cap}px`;
   if (natural <= cap){
     app.style.height = "auto";
-    content.style.height = "auto";
-    content.style.maxHeight = `${Math.max(260, cap - hH - fH)}px`;
-    content.style.overflowY = "auto";
-    content.style.overflowX = "hidden";
   } else {
-    const totalH  = Math.min(natural, cap);
-    app.style.height = `${totalH}px`;
-    const contentH = Math.max(220, totalH - hH - fH);
-    content.style.height = `${contentH}px`;
-    content.style.maxHeight = `${contentH}px`;
-    content.style.overflowY = "auto";
-    content.style.overflowX = "hidden";
+    app.style.height = `${Math.min(natural, cap)}px`;
   }
 }
 function observeResize(app, bodyId){
@@ -1026,6 +1028,7 @@ function openVenditDialog({
     buttons.push({action: "close", label: "Close"});
     const position = {height: "auto"};
     if (width) position.width = width;
+    if (style && !style.isConnected) document.head.appendChild(style);
     const dlg = new DialogV2({
       window: {title, resizable},
       content,
@@ -1033,7 +1036,15 @@ function openVenditDialog({
       position,
       classes: [hostClass]
     });
-    dlg.addEventListener("render", () => attach(dlg.element));
+    dlg.addEventListener("render", () => {
+      attach(dlg.element);
+      requestAnimationFrame(() => {
+        const el = dlg.element;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.top < 12) el.style.top = "12px";
+      });
+    });
     dlg.addEventListener("close", () => finishClose(dlg.element));
     dlg.render({force: true});
     return dlg;
@@ -1883,7 +1894,7 @@ async function openDynamicConfig(venditId, externalDB=null){
     <div class="card" data-pool-kind="${kind}" data-pool-index="${index}">
       <div class="item-row">
         <div class="item-left"><img class="thumb" src="${esc(entry.img || 'icons/svg/item-bag.svg')}"><div class="item-copy"><div class="name" title="${esc(entry.name)}">${esc(entry.name)}</div></div></div>
-        <button type="button" class="btn icon-btn danger" data-pool-remove="${kind}:${index}" title="Remove"><i class="fas fa-times"></i></button>
+        <button class="btn icon-btn danger" data-pool-remove="${kind}:${index}" title="Remove"><i class="fas fa-times"></i></button>
       </div>
     </div>`).join("") : `<div class="muted">No curated items yet.</div>`;
 
@@ -1916,7 +1927,7 @@ async function openDynamicConfig(venditId, externalDB=null){
           <label>Cycle Max Days<input type="number" class="d-cycle-max" min="1" max="365" value="${dynamic.cycleDaysMax}"></label>
         </div>
         <label class="inline" style="margin-top:9px"><input type="checkbox" class="d-traffic" ${dynamic.npcTraffic ? "checked" : ""}> Simulate NPC purchases and occasional restocking each cycle</label>
-        <div class="source-grid" style="grid-template-columns:minmax(0,1fr) auto;margin-top:9px"><input type="text" class="stock-search" list="${bodyId}-items" placeholder="Add item to curated stock list…"><button type="button" class="btn" data-stock-add>Add</button></div>
+        <div class="source-grid" style="grid-template-columns:minmax(0,1fr) auto;margin-top:9px"><input type="text" class="stock-search" list="${bodyId}-items" placeholder="Add item to curated stock list…"><button class="btn" data-stock-add>Add</button></div>
         <div class="drop" data-stock-drop style="margin-top:8px">Drag Item documents here for the stock list</div>
         <div class="list" data-stock-pool style="margin-top:8px">${renderPool(dynamic.stockPool, "stock")}</div>
       </div>
@@ -1930,18 +1941,18 @@ async function openDynamicConfig(venditId, externalDB=null){
         </div>
         <label style="margin-top:8px">Sale Compendium Pack Key(s)<input type="text" class="d-sale-pack" value="${esc(dynamic.salePack || dynamic.stockPack || shop.packKey || db.defaults.packKey || "")}" placeholder="Drag Item Compendium Pack here or enter package.pack"></label>
         <div class="muted" style="margin-top:5px">Pricing remains weighted exactly as before: 100% most common, 101–115% common demand pricing, and 75–99% deliberately rare.</div>
-        <div class="source-grid" style="grid-template-columns:minmax(0,1fr) auto;margin-top:9px"><input type="text" class="sale-search" list="${bodyId}-items" placeholder="Add item to curated sale list…"><button type="button" class="btn" data-sale-add>Add</button></div>
+        <div class="source-grid" style="grid-template-columns:minmax(0,1fr) auto;margin-top:9px"><input type="text" class="sale-search" list="${bodyId}-items" placeholder="Add item to curated sale list…"><button class="btn" data-sale-add>Add</button></div>
         <div class="drop" data-sale-drop style="margin-top:8px">Drag Item documents here for the sale list</div>
         <div class="list" data-sale-pool style="margin-top:8px">${renderPool(dynamic.salePool, "sale")}</div>
       </div>
 
       <datalist id="${bodyId}-items"></datalist>
       <div class="action-grid">
-        <button type="button" class="btn" data-generate><i class="fas fa-random"></i> Generate 3–6 Now</button>
-        <button type="button" class="btn" data-cycle><i class="fas fa-people-arrows"></i> Run NPC Cycle</button>
-        <button type="button" class="btn" data-sale-test><i class="fas fa-broadcast-tower"></i> Test CitiNet Ping</button>
-        <button type="button" class="btn" data-bind-tile><i class="fas fa-link"></i> Bind Selected Tile</button>
-        <button type="button" class="btn secondary" data-template><i class="fas ${templateIcon}"></i> <span>${templateLabel}</span></button>
+        <button class="btn" data-generate><i class="fas fa-random"></i> Generate 3–6 Now</button>
+        <button class="btn" data-cycle><i class="fas fa-people-arrows"></i> Run NPC Cycle</button>
+        <button class="btn" data-sale-test><i class="fas fa-broadcast-tower"></i> Test CitiNet Ping</button>
+        <button class="btn" data-bind-tile><i class="fas fa-link"></i> Bind Selected Tile</button>
+        <button class="btn secondary" data-template><i class="fas ${templateIcon}"></i> <span>${templateLabel}</span></button>
       </div>
       <div class="status-strip"><span>Bound Tile: <b>${esc(shop.tileUuid || "None")}</b></span><span class="template-status">Auto-Tile Template: <b>${isTemplate() ? "YES" : "NO"}</b></span></div>
       <div class="muted">An Auto-Tile Template is a configuration blueprint only. New matching Tiles get a unique Vendit ID and freshly generated stock; the template machine's live inventory is not copied.</div>
@@ -2013,10 +2024,7 @@ async function openDynamicConfig(venditId, externalDB=null){
       };
       async function addByName(kind){
         const input = root.querySelector(kind === "stock" ? ".stock-search" : ".sale-search");
-        const packRef = (kind === "sale" ? root.querySelector(".d-sale-pack")?.value.trim() : "")
-          || root.querySelector(".d-stock-pack").value.trim()
-          || shop.packKey
-          || db.defaults.packKey;
+        const packRef = (kind === "sale" ? root.querySelector(".d-sale-pack")?.value.trim() : "") || root.querySelector(".d-stock-pack").value.trim() || shop.packKey || db.defaults.packKey;
         const doc = packRef ? await findItemByNameFromPack(packRef, input.value.trim()) : await findItemAnywhere(input.value.trim());
         if (!doc) return ui.notifications.warn(packRef ? `Item not found in the configured compendium pack(s): ${input.value.trim()}` : `Item not found: ${input.value.trim()}`);
         await addDocumentToPool(kind === "stock" ? dynamic.stockPool : dynamic.salePool, doc);
@@ -2033,12 +2041,10 @@ async function openDynamicConfig(venditId, externalDB=null){
         await addDocumentToPool(kind === "stock" ? dynamic.stockPool : dynamic.salePool, doc);
         rerenderPools(); await persist(root);
       }
-
       bindSourceDropTarget(root.querySelector(".d-stock-table"), "table", () => persist(root));
       bindSourceDropTarget(root.querySelector(".d-stock-pack"), "pack", () => persist(root));
       bindSourceDropTarget(root.querySelector(".d-sale-table"), "table", () => persist(root));
       bindSourceDropTarget(root.querySelector(".d-sale-pack"), "pack", () => persist(root));
-
       for (const [selector, kind] of [["[data-stock-drop]","stock"],["[data-sale-drop]","sale"]]){
         const el = root.querySelector(selector);
         el.addEventListener("dragover", event => { event.preventDefault(); el.classList.add("drag"); });
@@ -2099,7 +2105,6 @@ async function openDynamicConfig(venditId, externalDB=null){
     }
   });
 }
-
 async function openDynamicManager(externalDB=null){
   const bodyId = `vendit-network-${makeId()}`;
   const db = externalDB || await loadAll();
@@ -2112,7 +2117,7 @@ async function openDynamicManager(externalDB=null){
     const status = dynamic.enabled ? "Dynamic" : "Static";
     const products = (shop.items || []).filter(item => item.dynamicManaged).length;
     const template = globalDynamic.autoTileTemplateId === shop.id ? `<span class="badge secondary">AUTO-TILE TEMPLATE</span>` : "";
-    return `<div class="card"><div class="grid2"><div><div class="name">${esc(shop.name)} <span class="badge">${status}</span> ${template}</div><div class="muted">${products} generated products · ${esc(shop.sceneName || "Any Scene")}${shop.tileUuid ? " · Tile Bound" : ""}</div></div><button type="button" class="btn" data-config="${esc(shop.id)}"><i class="fas fa-cogs"></i> Configure</button></div></div>`;
+    return `<div class="card"><div class="grid2"><div><div class="name">${esc(shop.name)} <span class="badge">${status}</span> ${template}</div><div class="muted">${products} generated products · ${esc(shop.sceneName || "Any Scene")}${shop.tileUuid ? " · Tile Bound" : ""}</div></div><button class="btn" data-config="${esc(shop.id)}"><i class="fas fa-cogs"></i> Configure</button></div></div>`;
   }).join("") || `<div class="muted">Create a Vendit first, then configure it for dynamic stock.</div>`;
 
   const templateName = () => db.vendits?.[globalDynamic.autoTileTemplateId]?.name || "None";
@@ -2132,9 +2137,9 @@ async function openDynamicManager(externalDB=null){
       <div class="muted" style="margin-top:7px">The template is only a blueprint for dynamic settings, source pools, and sale rules. Every matching Tile receives its own unique Vendit and fresh 3–6 product inventory. With no template selected, new auto-Tiles use global defaults.</div>
     </div>
     <div class="action-grid">
-      <button type="button" class="btn" data-process><i class="fas fa-forward"></i> Process Due Stock</button>
-      <button type="button" class="btn" data-scene-sale><i class="fas fa-broadcast-tower"></i> Send Active Scene Test Ping</button>
-      <button type="button" class="btn secondary" data-binder><i class="fas fa-code"></i> Create / Repair Binder Macro</button>
+      <button class="btn" data-process><i class="fas fa-forward"></i> Process Due Stock</button>
+      <button class="btn" data-scene-sale><i class="fas fa-broadcast-tower"></i> Send Active Scene Test Ping</button>
+      <button class="btn secondary" data-binder><i class="fas fa-code"></i> Create / Repair Binder Macro</button>
     </div>
     <div class="list" data-network-list>${renderRows()}</div>
   </div></div>`;
@@ -2153,9 +2158,9 @@ async function openDynamicManager(externalDB=null){
       const previousPingsMax = globalDynamic.salePingsMax;
       globalDynamic.salePingsMin = clampInt(root.querySelector(".g-ping-min").value, 0, 48);
       globalDynamic.salePingsMax = clampInt(root.querySelector(".g-ping-max").value, globalDynamic.salePingsMin, 48);
+      // Rebuild on the next calendar tick when the GM changes the ping range.
       if (previousPingsMin !== globalDynamic.salePingsMin || previousPingsMax !== globalDynamic.salePingsMax) db.runtime.saleDayKey = "";
-      db.defaults.dynamic = globalDynamic;
-      await saveAll(db);
+      db.defaults.dynamic = globalDynamic; await saveAll(db);
     },
     onRender: (root) => {
       root.addEventListener("click", async event => {
@@ -2197,8 +2202,8 @@ async function openOptions(externalDB=null){
     <div class="title">Options</div>
     <div class="card feature">
       <div class="section-title">Default Sources</div>
-      <label>Default Compendium Pack Key(s)<textarea class="pack" placeholder="Drag Item Compendium Pack here — one per line or separated by commas">${esc(db.defaults?.packKey||"")}</textarea></label>
-      <label style="margin-top:8px">Default Roll Table(s) (UUID/Name/pack::name)<textarea class="table" placeholder="Drag RollTable here — one per line or separated by commas">${esc(db.defaults?.rollTable||"")}</textarea></label>
+      <label>Default Compendium Pack Key(s)<textarea class="pack" placeholder="package.pack — one per line or separated by commas">${esc(db.defaults?.packKey||"")}</textarea></label>
+      <label style="margin-top:8px">Default Roll Table(s) (UUID/Name/pack::name)<textarea class="table" placeholder="One per line or separated by commas">${esc(db.defaults?.rollTable||"")}</textarea></label>
       <div class="action-grid" style="margin-top:8px"><button class="btn" type="button" data-test-pack>Check Pack Defaults</button><button class="btn" type="button" data-test-table>Test RollTable Default</button></div>
       <div class="muted" style="margin-top:6px">If both fields are blank, Quick Add searches all world items and all Item compendiums.</div>
     </div>
@@ -2221,13 +2226,12 @@ async function openOptions(externalDB=null){
     resizable: true,
     onSave: async (root) => {
       db.defaults = {
-        ...(db.defaults || {}),
-        packKey: root.querySelector(".pack").value.trim(),
-        rollTable: root.querySelector(".table").value.trim(),
-        interactionRangeSquares: Math.max(0, Math.min(12, Number(root.querySelector(".interaction-range")?.value ?? 2)))
+        ...(db.defaults||{}),
+        packKey:root.querySelector(".pack").value.trim(),
+        rollTable:root.querySelector(".table").value.trim(),
+        interactionRangeSquares:Math.max(0, Math.min(12, Number(root.querySelector(".interaction-range")?.value ?? 2)))
       };
-      db.era2045 = !!root.querySelector(".era").checked;
-      await saveAll(db);
+      db.era2045 = !!root.querySelector(".era").checked; await saveAll(db);
     },
     onRender: (root) => {
       bindSourceDropTarget(root.querySelector(".pack"), "pack");
@@ -2265,9 +2269,9 @@ async function openAdmin() {
         <div class="grid2">
           <div><div class="name">${esc(v.name)} <span class="badge">${v.dynamic?.enabled ? "Dynamic" : "Static"}</span> ${template}</div><div class="muted">ID ${esc(v.id)} · ${esc(sc)}${v.tileUuid ? " · Tile Bound" : ""}</div></div>
           <div class="item-controls">
-            <button type="button" class="btn" data-dynamic="${esc(v.id)}"><i class="fas fa-network-wired"></i> Dynamic</button>
-            <button type="button" class="btn" data-edit="${esc(v.id)}"><i class="fas fa-edit"></i> Edit</button>
-            <button type="button" class="btn danger" data-del="${esc(v.id)}"><i class="fas fa-trash"></i> Delete</button>
+            <button class="btn" data-dynamic="${esc(v.id)}"><i class="fas fa-network-wired"></i> Dynamic</button>
+            <button class="btn" data-edit="${esc(v.id)}"><i class="fas fa-edit"></i> Edit</button>
+            <button class="btn danger" data-del="${esc(v.id)}"><i class="fas fa-trash"></i> Delete</button>
           </div>
         </div>
       </div>`;
@@ -2287,9 +2291,9 @@ async function openAdmin() {
       <div class="status-strip"><b>VENDIT™ RETAIL ADMIN</b><span>${db.era2045 ? "2045 REDLINE" : "2077 CITINET"}</span></div>
       <div class="title">Vendit™ Manager</div>
       <div class="toolbar">
-        <button type="button" class="btn" data-new><i class="fas fa-plus-circle"></i> New Vendit</button>
-        <button type="button" class="btn" data-network><i class="fas fa-network-wired"></i> Dynamic Network</button>
-        <button type="button" class="btn" data-opts><i class="fas fa-sliders-h"></i> Options</button>
+        <button class="btn" data-new><i class="fas fa-plus-circle"></i> New Vendit</button>
+        <button class="btn" data-network><i class="fas fa-network-wired"></i> Dynamic Network</button>
+        <button class="btn" data-opts><i class="fas fa-sliders-h"></i> Options</button>
       </div>
       <div class="list" data-list>${renderList()}</div>
       ${tipHTML}
@@ -2304,6 +2308,7 @@ async function openAdmin() {
     style,
     onRender: (root, app) => {
       const $list = root.querySelector("[data-list]");
+
       const refresh = ()=>{ $list.innerHTML = renderList(); autosizeDialog(app, bodyId); };
 
       root.querySelector("[data-new]").addEventListener("click", ()=> editVendit());
@@ -2319,8 +2324,8 @@ async function openAdmin() {
         if (idEdit) return editVendit(db.vendits[idEdit]);
         if (idDel) {
           const ok = await confirmVenditAction({
-            title: "Delete Vendit",
-            content: `<p>Delete <b>${esc(db.vendits[idDel]?.name ?? idDel)}</b>?</p>`
+            title:"Delete Vendit",
+            content:`<p>Delete <b>${esc(db.vendits[idDel]?.name ?? idDel)}</b>?</p>`
           });
           if (!ok) return;
           await deleteVendit(db, idDel);
@@ -2331,7 +2336,6 @@ async function openAdmin() {
 
       async function editVendit(v=null){
         const editorBodyId = `vendit-edit-${makeId()}`;
-        const style2 = document.createElement("style"); style2.textContent = makeCSS(editorBodyId, accent);
         const data = v ? foundry.utils.deepClone(v) : {
           id: makeId(), name: "New Vendit", sceneOnly: true,
           sceneId, sceneName: canvas?.scene?.name ?? "",
@@ -2342,10 +2346,10 @@ async function openAdmin() {
           dynamic:defaultDynamicSettings()
         };
 
-        db.vendits[data.id] = data; await saveAll(db);
+        db.vendits[data.id] = data; await saveAll(db); // ensure it exists immediately
         refresh();
 
-        const editContent = `
+        const content = `
         <div id="${editorBodyId}">
           <div class="wrap">
             <div class="status-strip"><b>VENDIT™ INVENTORY EDITOR</b><span>${data.dynamic?.enabled ? "DYNAMIC" : "STATIC"}</span></div>
@@ -2359,12 +2363,12 @@ async function openAdmin() {
               </label>
             </div>
             <div class="row" style="flex-direction:column; align-items:stretch">
-              <label>Compendium Pack Key (override)<br><input type="text" class="v-pack" value="${esc(data.packKey||"")}" placeholder="Drag Item Compendium Pack here or enter package.pack"></label>
+              <label>Compendium Pack Key (override)<br><input type="text" class="v-pack" value="${esc(data.packKey||"")}"></label>
               <label>Roll Table (UUID/name/pack::name, override)<br>
                 <div class="row" style="gap:6px; width:100%">
-                  <input style="flex:1" type="text" class="v-table" value="${esc(data.rollTable||"")}" placeholder="Drag RollTable here or enter UUID / name / pack::name">
-                  <button type="button" class="btn" data-testr>Test Roll</button>
-                  <button type="button" class="btn" data-preview>Preview</button>
+                  <input style="flex:1" type="text" class="v-table" value="${esc(data.rollTable||"")}">
+                  <button class="btn" data-testr>Test Roll</button>
+                  <button class="btn" data-preview>Preview</button>
                 </div>
               </label>
               <div class="muted">If both fields are blank, Quick Add searches all world items and all Item compendiums.</div>
@@ -2372,7 +2376,7 @@ async function openAdmin() {
             <div class="row">
               <input type="text" class="v-quick" list="vendit-suggest" placeholder="Search items (world + all packs)…">
               <datalist id="vendit-suggest"></datalist>
-              <button type="button" class="btn" data-qadd>Add</button>
+              <button class="btn" data-qadd>Add</button>
             </div>
             <div class="drop" data-drop>Drag items here to add</div>
             <div class="list" data-items>${renderItems()}</div>
@@ -2395,26 +2399,27 @@ async function openAdmin() {
                   <label>Qty<input type="number" class="qty" min="0" step="1" value="${(it.infinite?0:(it.qty??1))|0}" ${it.infinite?'disabled':''}></label>
                   <label class="inline" style="min-width:48px"><input type="checkbox" class="inf" ${it.infinite?'checked':''}>∞</label>
                   <label>Price<input type="number" class="price" min="0" step="1" value="${it.price|0}"></label>
-                  <button type="button" class="btn icon-btn danger" data-rem="${i}" title="Delete"><i class="fas fa-times"></i></button>
+                  <button class="btn icon-btn danger" data-rem="${i}" title="Delete"><i class="fas fa-times"></i></button>
                 </div>
               </div>
             </div>
           `).join("");
         }
 
+        const style2 = document.createElement("style"); style2.textContent = makeCSS(editorBodyId, accent);
         openVenditDialog({
           title: `Edit Vendit — ${data.name}`,
-          content: editContent,
+          content,
           bodyId: editorBodyId,
           accent,
           style: style2,
-          onSave: async (edRoot) => {
-            data.name      = edRoot.querySelector(".v-name").value.trim() || data.name;
-            const newId    = edRoot.querySelector(".v-id").value.trim()   || data.id;
-            data.sceneOnly = edRoot.querySelector(".v-scene").checked;
+          onSave: async (root) => {
+            data.name      = root.querySelector(".v-name").value.trim() || data.name;
+            const newId    = root.querySelector(".v-id").value.trim()   || data.id;
+            data.sceneOnly = root.querySelector(".v-scene").checked;
             if (data.sceneOnly) { data.sceneId = sceneId; data.sceneName = canvas?.scene?.name ?? ""; }
-            data.packKey   = edRoot.querySelector(".v-pack").value.trim();
-            data.rollTable = edRoot.querySelector(".v-table").value.trim();
+            data.packKey   = root.querySelector(".v-pack").value.trim();
+            data.rollTable = root.querySelector(".v-table").value.trim();
 
             if (newId !== data.id && db.vendits?.[newId]) {
               ui.notifications.warn("That Vendit ID is already in use. Choose a unique ID.");
@@ -2436,13 +2441,16 @@ async function openAdmin() {
             db.vendits[data.id] = data; await saveAll(db);
             refresh();
           },
-          onRender: (edRoot, edApp) => {
-            const $items    = edRoot.querySelector("[data-items]");
-            const $drop     = edRoot.querySelector("[data-drop]");
-            const $datalist = edRoot.querySelector("#vendit-suggest");
-            const $quick    = edRoot.querySelector(".v-quick");
-            const $packIn   = edRoot.querySelector(".v-pack");
-            const $tableIn  = edRoot.querySelector(".v-table");
+          onRender: (root, app) => {
+            const $items    = root.querySelector("[data-items]");
+            const $drop     = root.querySelector("[data-drop]");
+            const $datalist = root.querySelector("#vendit-suggest");
+            const $quick    = root.querySelector(".v-quick");
+            const $packIn   = root.querySelector(".v-pack");
+            const $tableIn  = root.querySelector(".v-table");
+
+            // prevent Enter from submitting the entire dialog
+            root.addEventListener("keydown",(e)=>{ if (e.key==="Enter"){ e.preventDefault(); e.stopPropagation(); }}, true);
 
             async function buildSuggestions(){
               const seen = new Set(); const options = [];
@@ -2474,7 +2482,7 @@ async function openAdmin() {
 
             async function commit(){ db.vendits[data.id]=data; await saveAll(db); refresh(); }
 
-            edRoot.addEventListener("input", async (ev)=>{
+            root.addEventListener("input", async (ev)=>{
               const card = ev.target.closest(".card"); const idx = Number(card?.getAttribute("data-i"));
               if (Number.isNaN(idx) || !data.items[idx]) return;
               const it = data.items[idx];
@@ -2490,7 +2498,7 @@ async function openAdmin() {
               if (ev.target.classList.contains("qty"))  { it.qty   = Math.max(0, Number(ev.target.value|0)); await commit(); }
             });
 
-            edRoot.addEventListener("change", async (ev)=>{
+            root.addEventListener("change", async (ev)=>{
               if (ev.target.classList.contains("inf")){
                 const card = ev.target.closest(".card"); const idx = Number(card?.getAttribute("data-i")); if (Number.isNaN(idx)) return;
                 const it = data.items[idx]; it.infinite = ev.target.checked;
@@ -2509,12 +2517,12 @@ async function openAdmin() {
               data.items.push({ uuid: doc.uuid, name: doc.name, img: doc.img, price:cleanPrice, basePrice:cleanPrice, regularPrice:cleanPrice, priceFactor:100, qty:1, infinite:false, dynamicManaged:false, saleUntil:0, saleFactor:0 });
               if ($items) $items.innerHTML = renderItems();
               $quick.value = "";
-              await commit(); autosizeDialog(edApp, editorBodyId);
+              await commit(); autosizeDialog(app, editorBodyId);
             }
 
-            edRoot.addEventListener("click", async (ev)=>{
+            root.addEventListener("click", async (ev)=>{
               const i = ev.target.closest("[data-rem]")?.getAttribute("data-rem");
-              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(edApp, editorBodyId); }
+              if (i != null) { data.items.splice(Number(i),1); if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app, editorBodyId); }
               if (ev.target.closest("[data-qadd]")) return doQuickAdd();
               if (ev.target.closest("[data-testr]")){
                 const ref = $tableIn.value.trim() || db.defaults.rollTable;
@@ -2528,6 +2536,7 @@ async function openAdmin() {
               }
             });
 
+            // Drag & drop
             function dragOver(e){ e.preventDefault(); $drop.classList.add("drag"); }
             function dragLeave(e){ e.preventDefault(); $drop.classList.remove("drag"); }
             async function onDrop(e){
@@ -2540,11 +2549,12 @@ async function openAdmin() {
               const price = (doc.system?.price?.market != null) ? Number(doc.system.price.market) : (Number(doc.system?.price) || 0);
               const cleanPrice = Math.max(0, price|0);
               data.items.push({ uuid, name: doc.name, img: doc.img, price:cleanPrice, basePrice:cleanPrice, regularPrice:cleanPrice, priceFactor:100, qty:1, infinite:false, dynamicManaged:false, saleUntil:0, saleFactor:0 });
-              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(edApp, editorBodyId);
+              if ($items) $items.innerHTML = renderItems(); await commit(); autosizeDialog(app, editorBodyId);
             }
             $drop.addEventListener("dragover", dragOver);
             $drop.addEventListener("dragleave", dragLeave);
             $drop.addEventListener("drop", onDrop);
+
           },
           onClose: () => refresh()
         });
@@ -2568,6 +2578,8 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
   const buyer = preferredToken?.actor ?? canvas.tokens.controlled[0]?.actor ?? game.user.character;
   if(!buyer) return ui.notifications.warn("Select a token or set a Player Character.");
 
+  // Any player interaction originating from a Tile is range-gated. A directly
+  // bound Vendit is also range-gated even if somebody tries to call openShop by ID.
   if (!game.user.isGM && (enforceProximity || interactionTile || shop.tileUuid)){
     const check = await validateVenditProximity(shop, buyer, {
       tile:interactionTile,
@@ -2588,7 +2600,7 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
     const badge = it.saleUntil ? `<span class="badge secondary">CITINET ${factor}%</span>` : (it.dynamicManaged && factor !== 100 ? `<span class="badge">MARKET ${factor}%</span>` : "");
     return `<div class="card product-card" data-product="${i}"><div class="item-row">
       <div class="item-left"><button type="button" class="inspect-image" data-inspect="${i}" title="Inspect item" aria-label="${esc('Inspect '+it.name)}"><img class="thumb" src="${esc(previewImagePath(it.img))}" alt=""></button><div class="item-copy"><button type="button" class="name inspect-name" data-inspect="${i}" title="Inspect item">${esc(it.name)}</button><div class="product-meta"><span class="price">${Number(it.price||0)} eb</span><span class="stock">${stockText}</span>${badge}</div></div></div>
-      <button type="button" class="btn buy" data-i="${i}" ${soldOut?'disabled':''}><i class="fas ${soldOut?'fa-ban':'fa-shopping-cart'}"></i> ${soldOut?'SOLD OUT':'BUY'}</button>
+      <button class="btn buy" data-i="${i}" ${soldOut?'disabled':''}><i class="fas ${soldOut?'fa-ban':'fa-shopping-cart'}"></i> ${soldOut?'SOLD OUT':'BUY'}</button>
     </div></div>`;
   }).join("") : `<div class="card"><div class="muted" style="padding:8px;text-align:center">NO INVENTORY // CHECK BACK LATER</div></div>`;
 
@@ -2624,6 +2636,7 @@ async function openShop(venditId, {interactionTile=null, interactionToken=null, 
         const iStr = button?.getAttribute("data-i"); if (iStr == null || button.disabled) return;
         const i = Number(iStr); const it = items[i]; if (!it) return;
         if (!it.infinite && Number(it.qty||0) <= 0) return ui.notifications.warn(`${it.name} is sold out.`);
+        // Lock immediately, then let the GM atomically validate funds + stock + Item delivery.
         button.disabled = true; button.dataset.busy = "1";
         const previous = button.innerHTML; button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> DISPENSING`;
         try{
@@ -2824,3 +2837,4 @@ Hooks.on("getSceneControlButtons", (controls) => {
     onChange: () => openAdmin()
   };
 });
+
