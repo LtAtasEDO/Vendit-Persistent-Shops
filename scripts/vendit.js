@@ -1,4 +1,5 @@
-/***** Vendit™ Persistent Shops Module (v1.3.1; converted from macro v3.0.3)
+/***** Vendit™ Persistent Shops Module (v1.3.2; converted from macro v3.0.3)
+ * HOT Patch for Simple Calendar Reborn Integration for V13 Support
  * UI: Player "Buy" button narrower (no flex-grow)
  * UI: Edit dialog uses a single scrollbar (window-content); list no longer scrolls separately
  * Fix: data-items attribute typo that broke item rows (and delete ✖ appearance)
@@ -9,7 +10,7 @@
 *****/
 
 const MODULE_ID = "vendit";
-const MODULE_VERSION = "1.3.1";
+const MODULE_VERSION = "1.3.2";
 const STORE_NS = MODULE_ID;
 const STORE_KEY = "db";
 const FLAG_VER  = 7;
