@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.4 
+- **Choom-Trade-inspired UI refresh (v12 & v13):** Unified the 2077 theme on dark slate/grid with yellow headers (`#f8ec32`), cyan accents (`#00e2ff`), and clipped buttons, and refined the 2045 RED theme (`#e64539` / `#f5c451` on `#130c0d`) for crisp, high-contrast readability.
+- **Scrollable Item Search Pickers:** Replaced all broken native `<datalist>` inputs in Edit Vendit and Dynamic Config (Stock & Sale pools) with custom scrollable pickers (`max-height: 240px`) showing item icons, market prices, and World/Compendium source badges, adding by exact UUID.
+- **Large-Server Manager Organization:** Added a live search bar (Name / ID / Scene), filter chips (**All**, **Current Scene**, **Any Scene**, **Dynamic**, **Static**, **Unbound**), collapsible Scene groups, and compact rows with a one-click **Copy Script** button in Vendit Manager, plus search/filter controls in Dynamic Network.
+- **Orphaned Tile Cleanup (Per-Tile & Per-Vendit):** Added a `deleteTile` hook to automatically clear `tileUuid` when a bound Tile is deleted, plus live bound-Tile status (`Active` vs `MISSING / DELETED`) and a per-Vendit **Clear / Unbind Tile** button in both Edit Vendit and Dynamic Config (without affecting any other Vendit).
+- Updated `module.json` to `1.3.4` with `monks-active-tiles` verified at `13.06` (removing the `maximum` cap).
+- Removed `™` symbols across UI labels, logs, and generated macros (upgrading existing `Vendit™ Binder` macros in place), matched banner `h2` typography to the sans-serif kicker, and refined the 2045 RED palette to neutral `#0f1519` / `#1b1f21` dark slate with `#E64539` crimson highlights and `#888888` steel-grey badges.
+- Made Flash Price chat cards and shop sale badges era-aware: 2045 RED mode posts `ZIGGURAT // VENDIT FLASH PRICE` with `#E64539` red headings/prices and `#B4BABE` / `#A6ADB1` grey copy on `#0F1519` / `#1B1F21` panels, and fixed the **PING LOCATION** button via `renderChatMessageHTML` (v13) / `renderChatMessage` (v12) binding plus reliable camera pan and local ping fallback.
+- Fixed Foundry v12 regression where v12's early `DialogV2` stretched buttons full-width and dropped `onSave` callbacks (preventing Options/theme changes from saving) by using native V1 `Dialog` on Foundry v12 and `DialogV2` on Foundry v13+, plus explicit `width: auto !important` on toolbar buttons and filter chips.
+
 ## 1.3.2
 - Added recommended Simple Calendar Reborn 2.5.4 for Foundry v13 support while preserving Simple Calendar 2.4.18 for Foundry v12 support in array format.
 - Updated `scripts/vendit.js` to 1.3.2, all other 1.3.1 changes preserved.
