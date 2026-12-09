@@ -5,7 +5,7 @@ Module creation assisted by AI from macro v3.0.3, legacy macro can be found in C
 
 The bundled Binder icon is now a CC0-based SVG asset recolored for Vendit using `#E64539` on `#1B1F21`, replacing the earlier WebP-based icon.
 
-Version **1.3.2 HOT PATCH** adds Simple Calendar Reborn 2.5.4 for Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility `DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12/Simple Calendar 2.4.18 support.`
+Version **1.3.4** adds Choom-Trade-inspired UI refresh (v12 & v13):** Unified the 2077 theme on dark slate/grid with yellow headers (`#f8ec32`), cyan accents (`#00e2ff`), and clipped buttons, and refined the 2045 RED theme (`#e64539` / `#f5c451` on `#130c0d`) for crisp, high-contrast readability. Retains version 1.3.2 of Simple Calendar Reborn 2.5.4 for Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility `DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12/Simple Calendar 2.4.18 support.`
 
 ## Installation
 
