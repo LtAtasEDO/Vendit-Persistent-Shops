@@ -5,7 +5,7 @@ Module creation assisted by AI from macro v3.0.3, legacy macro can be found in C
 
 The bundled Binder icon is now a CC0-based SVG asset recolored for Vendit using `#E64539` on `#1B1F21`, replacing the earlier WebP-based icon.
 
-Version **1.3.1** adds Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility `DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12 support.`
+Version **1.3.2 HOT PATCH** adds Simple Calendar Reborn 2.5.4 for Foundry VTT v13 and Cyberpunk RED Core 0.93.0 compatibility `DialogV2`, v13 scene controls, and `TableResult` updates) while keeping the existing `vendit.db` world setting and Foundry v12/Simple Calendar 2.4.18 support.`
 
 ## Installation
 
@@ -30,9 +30,16 @@ Foundry VTT **12-13** (verified **13.351**); Cyberpunk RED **0.92.1-0.93.0** (ve
 | Recommended module | Minimum | Verified | Maximum |
 | --- | --- | --- | --- |
 | Simple Calendar | 2.4.17 | 2.4.18 | 2.4.18 |
+| Simple Calendar Reborn | 2.5.4 | 2.5.4 | N/A |
 | Monk's Active Tile Triggers | 12.01 | 13.06 | 13.06 |
 
 These integrations remain optional. Clickable item inspection has been live-validated by the GM/player.
+
+## Simple Calendar Reborn and Simple Calendar Best Practices
+
+It is reccomended if using Foundry v12 then use Simple Calendar 2.4.17 - 2.4.17. If using Foundry v13, disable Simple Calendar and enable Simple Calendar Reborn 2.5.4. If both Simple Calendar 2.4.18 and Simple Calendar Reborn 2.5.4 are active at the same time. The legacy 2.4.18 module may/will (depending on module setup) throwing all of the `e.find is not a function (getSceneControlButtons)` and `cannot read properties of undefined (reading 'find') (createJournalDirectory)` crashes—and because both write to `window.SimpleCalendar`, leaving the old one enabled can overwrite Reborn's API.
+
+If both modules are required to be activated. Verify upon loading by pressing F12 Console and confirm there are no `[Detected 1 package: foundrvtt-simple-calendar(2.4.18)]` errors and that Simple Calendar Reborn's main window opens normally. 
 
 ## Vendit UI skins
 
